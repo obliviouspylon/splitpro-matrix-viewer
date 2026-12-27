@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SplitPro balance matrix</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f3f5f2, #0e1412);
+    --surface-1: light-dark(#ffffff, #161e1b);
+    --surface-2: light-dark(#eef1ed, #1e2824);
+    --border: light-dark(#dde3de, #2a3631);
+    --text-primary: light-dark(#13201b, #edf2ef);
+    --text-secondary: light-dark(#5a6a63, #9db0a7);
+    --band: light-dark(#00463c, #0b2f29);
+    --band-ink: #ffffff;
+    --band-soft: #e6f5c8;
+    --band-dim: rgba(255, 255, 255, .72);
+    --accent: light-dark(#00463c, #8fd9bd);
+    --accent-ink: light-dark(#ffffff, #0b2f29);
+    --focus: light-dark(#0a7c66, #8fd9bd);
+    --pos: light-dark(#0f8a3c, #3fcf78);
+    --neg: light-dark(#d23c3c, #ff7d6e);
+    --bar: light-dark(#546e91, #8aa4c6);
+    --shadow: light-dark(0 1px 2px rgba(16, 40, 30, .06), none);
+    /* rgb triples for shaded cells, set again for dark below */
+    --heat-pay: 210, 60, 60;
+    --heat-recv: 15, 138, 60;
+    --heat-neutral: 128, 136, 132;
+    --heat-amount: 84, 110, 145;
+    --ui: "Inter Tight", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --text: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  :root[data-theme=dark] { color-scheme: dark; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) { --heat-pay: 255, 110, 96; --heat-recv: 63, 207, 120; --heat-neutral: 150, 165, 158; --heat-amount: 138, 164, 198; }
+  }
+  :root[data-theme=dark] { --heat-pay: 255, 110, 96; --heat-recv: 63, 207, 120; --heat-neutral: 150, 165, 158; --heat-amount: 138, 164, 198; }
+
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--text-primary); font: 15px/1.5 var(--text); overflow-x: clip; }
+  h1, h2, h3, h4 { font-family: var(--ui); margin: 0; letter-spacing: -.01em; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding-inline: max(4vw, 16px); }
+  body.w-wide .wrap { max-width: 1680px; }
+  body.w-full .wrap { max-width: none; padding-inline: max(2vw, 16px); }
+  .hidden { display: none !important; }
+  .muted { color: var(--text-secondary); }
+  .pos { color: var(--pos); }
+  .neg { color: var(--neg); }
+  code { font-size: 13px; background: var(--surface-2); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
+
+  /* Controls */
+  label { font-size: 13px; color: var(--text-secondary); }
+  input[type=text], input[type=password], input[type=url], input[type=search], select {
+    font: 16px var(--text); color: var(--text-primary); background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 10px; padding: 0 12px; height: 44px; width: 100%;
+  }
+  select { width: auto; padding-right: 30px; }
+  input:focus-visible, select:focus-visible, button:focus-visible, .cell:focus-visible, th[data-id]:focus-visible {
+    outline: 3px solid var(--focus); outline-offset: 2px;
+  }
+  button {
+    font: 600 14px var(--ui); cursor: pointer; border-radius: 10px; padding: 0 16px; min-height: 44px;
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+  }
+  button:hover { background: var(--surface-2); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.primary:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .55; cursor: default; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .check { display: inline-flex; gap: 10px; align-items: center; color: var(--text-primary); font-size: 14px; cursor: pointer; min-height: 44px; }
+  /* Switch: a checkbox drawn as a toggle */
+  input.switch { appearance: none; width: 40px; height: 24px; border-radius: 12px; background: var(--border); position: relative; cursor: pointer; flex: none; margin: 0; transition: background .15s; }
+  input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+  input.switch:checked { background: var(--accent); }
+  input.switch:checked::after { transform: translateX(16px); }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: 12px; border: 1px solid var(--border); }
+  .seg button { border: none; background: transparent; min-height: 38px; border-radius: 9px; color: var(--text-secondary); padding: 0 14px; }
+  .seg button.on { background: var(--surface-1); color: var(--text-primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .seg.sm button { min-height: 30px; font-size: 13px; padding: 0 10px; }
+  .seg button:disabled { cursor: default; }
+
+  /* Band: header, connect hero and summary */
+  .band { background: var(--band); color: var(--band-ink); }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-block: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 700 17px var(--ui); }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--band-soft); display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 6px; }
+  .logo i { background: var(--band); border-radius: 2px; opacity: .85; }
+  .logo i:nth-child(2), .logo i:nth-child(3) { opacity: .35; }
+  .readonly { font: 600 12px var(--ui); color: var(--band-soft); border: 1px solid rgba(230, 245, 200, .45); border-radius: 999px; padding: 3px 10px; }
+  .who { margin-left: auto; color: var(--band-dim); font-size: 14px; }
+  .top button { background: transparent; color: var(--band-ink); border-color: rgba(255,255,255,.3); }
+  .top button:hover { background: rgba(255,255,255,.1); }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 64px); align-items: center; padding-block: clamp(28px, 5vw, 64px); }
+  .hero h1 { font-size: clamp(32px, 4.6vw, 50px); line-height: 1.05; font-weight: 700; }
+  .hero h1 + p { color: var(--band-dim); font-size: 17px; max-width: 34em; margin: 16px 0 0; }
+  .preview { margin-top: 28px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; max-width: 360px; }
+  .preview span { aspect-ratio: 1.6; border-radius: 6px; background: rgba(230, 245, 200, var(--o)); }
+  .connect { background: var(--surface-1); color: var(--text-primary); border-radius: 18px; padding: clamp(20px, 3vw, 30px); box-shadow: 0 20px 50px rgba(0, 0, 0, .25); display: grid; gap: 16px; }
+  .connect h2 { font-size: 21px; }
+  .connect .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .connect .btns button.primary { flex: 1 1 140px; }
+  .note { font-size: 13px; color: var(--text-secondary); margin: 0; }
+  .err { color: var(--neg); white-space: pre-wrap; font-size: 14px; }
+  .err:empty, .note:empty { display: none; }
+  .progress { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--focus); width: 0; transition: width .2s; }
+
+  .summary { padding-block: 18px 0; }
+  .finding { font: 700 clamp(30px, 4.4vw, 48px)/1.05 var(--ui); letter-spacing: -.02em; }
+  .finding small { display: block; font: 500 16px var(--text); color: var(--band-dim); margin-top: 10px; letter-spacing: 0; }
+  .figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 26px; border-top: 1px solid rgba(255,255,255,.18); }
+  .figs div { padding: 14px 16px 16px 0; }
+  .figs div + div { padding-left: 16px; border-left: 1px solid rgba(255,255,255,.18); }
+  .figs b { display: block; font: 700 clamp(20px, 2.4vw, 26px) var(--ui); font-variant-numeric: tabular-nums; }
+  .figs span { font-size: 13px; color: var(--band-dim); }
+  .figs .p { color: #ffb4a8; }
+  .figs .r { color: #a6efc1; }
+  .tabs { display: flex; gap: 4px; margin-top: 8px; }
+  .tabs button { border: none; background: none; border-radius: 0; color: var(--band-dim); border-bottom: 3px solid transparent; padding: 0 14px; min-height: 48px; font-size: 15px; }
+  .tabs button:hover { background: none; color: var(--band-ink); }
+  .tabs button.on { color: var(--band-ink); border-bottom-color: var(--band-soft); }
+
+  /* Toolbar */
+  .toolbar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .toolbar .wrap { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; padding-block: 10px; }
+  .toolbar .grow { flex: 1; }
+  .toolbar .wrap { flex-wrap: nowrap; gap: 10px; }
+  .toolbar select { padding-right: 26px; }
+  button.link { border: none; background: none; color: var(--text-secondary); font: 500 14px var(--text); padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); white-space: nowrap; }
+  button.link:hover { background: none; color: var(--text-primary); }
+  .menu { position: relative; overflow: visible; }
+  .menu::details-content { overflow: visible; }
+  .menu summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-1); font: 600 14px var(--ui); }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: .6; }
+  .menu[open] summary { background: var(--surface-2); }
+  .menu summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .menu .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 8px 16px 14px; display: grid; gap: 2px; min-width: 260px; }
+  .menu .viewctl { display: grid; gap: 6px; margin-top: 6px; }
+  @media (max-width: 720px) { .toolbar { position: static; } .toolbar .grow { display: none; } }
+  .inline { display: inline-flex; align-items: center; gap: 8px; }
+
+  main { padding-block: 22px 64px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: clamp(16px, 2.4vw, 24px); margin-bottom: 20px; }
+  .card h2 { font-size: 20px; font-weight: 700; }
+  .card .sub { color: var(--text-secondary); margin: 6px 0 16px; font-size: 14px; max-width: 75ch; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; flex-wrap: wrap; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .grid2 > .card { margin-bottom: 0; }
+  .grid2 + .card, .grid2 + .grid2 { margin-top: 20px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } .hero { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 640px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .figs div:nth-child(3) { padding-left: 0; border-left: 0; } .figs div:nth-child(n+3) { border-top: 1px solid rgba(255,255,255,.18); } .preview { display: none; } }
+
+  /* Matrix */
+  /* Full height, so the page scrolls instead of the frame. Only sideways scrolling remains, for matrices wider than the screen. */
+  .matrix-wrap { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--border); border-radius: 12px; }
+  /* Compact: tighter cells, and names in the top row wrap onto two lines. */
+  body.compact table.matrix { font-size: 13px; }
+  body.compact table.matrix th, body.compact table.matrix td { padding: 6px 8px; min-width: 0; }
+  body.compact table.matrix tbody th { font-size: 13px; }
+  body.compact .av { width: 22px; height: 22px; font-size: 10px; }
+  .viewctl { display: inline-flex; align-items: center; gap: 8px; }
+  @media (max-width: 1100px) { .viewctl.width { display: none; } }
+  @media (max-width: 520px) { #groupSummary { display: none; } .toolbar .wrap { flex-wrap: wrap; } }
+  /* The matrix fills its frame: spare width is shared out between the columns. One wider than the frame scrolls sideways. */
+  table.matrix { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; font-size: 14px; width: 100%; }
+  table.matrix th, table.matrix td { padding: 10px 10px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; min-width: 72px; }
+  table.matrix thead th { position: sticky; top: 0; background: var(--surface-2); z-index: 2; font: 600 13px var(--ui); text-align: center; vertical-align: bottom; }
+  table.matrix tbody th { position: sticky; left: 0; background: var(--surface-2); z-index: 1; text-align: left; font: 600 14px var(--ui); }
+  table.matrix thead th.corner { left: 0; z-index: 3; text-align: left; font-weight: 500; color: var(--text-secondary); font-size: 12px; line-height: 1.35; }
+  .who-cell { display: inline-flex; align-items: center; gap: 8px; }
+  thead .who-cell { flex-direction: column; gap: 5px; }
+  table.matrix thead th.col-head { text-align: center; padding-block: 8px; }
+  table.matrix thead th.col-head .av { width: 32px; height: 32px; font-size: 12px; }
+  body.compact table.matrix thead th.col-head .av { width: 28px; height: 28px; font-size: 11px; }
+  .av.me { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--accent); }
+  /* Crosshair: the two people of the cell under the pointer */
+  table.matrix th.hl { background: color-mix(in srgb, var(--focus) 22%, var(--surface-2)); }
+  table.matrix thead th.hl .av { transform: scale(1.12); }
+  .av { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 11px var(--ui); color: #fff; background: var(--c); flex: none; }
+  .me-tag { font: 700 10px var(--ui); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 5px; border-radius: 4px; margin-left: 2px; }
+  table.matrix td.cell { cursor: pointer; transition: background .12s, color .12s; }
+  table.matrix td.cell:hover { box-shadow: inset 0 0 0 2px var(--focus); }
+  table.matrix td.diag { background: repeating-linear-gradient(135deg, transparent 0 7px, var(--surface-2) 7px 8px); }
+  table.matrix td.zero { color: var(--text-secondary); opacity: .4; }
+  table.matrix .tot { background: var(--surface-2); font-weight: 700; }
+  table.matrix tr.totrow td, table.matrix tr.totrow th { border-top: 2px solid var(--border); }
+  /* Cell shading: --a is the cell's place on the log scale, 0 to 1. */
+  table.matrix td.cell.v { background: rgba(var(--heat-amount), calc(0.08 + 0.50 * var(--a))); }
+  table.matrix.focus td.cell.v { background: rgba(var(--heat-neutral), calc(0.03 + 0.10 * var(--a))); color: var(--text-secondary); }
+  table.matrix.focus td.cell.v.pay { background: rgba(var(--heat-pay), calc(0.10 + 0.50 * var(--a))); color: var(--text-primary); }
+  table.matrix.focus td.cell.v.recv { background: rgba(var(--heat-recv), calc(0.10 + 0.50 * var(--a))); color: var(--text-primary); }
+  table.matrix.focus td.tot:not(.pay):not(.recv) { color: var(--text-secondary); }
+  table.matrix th[data-id] { cursor: pointer; }
+  table.matrix tbody th.pay { box-shadow: inset 4px 0 0 rgb(var(--heat-pay)); }
+  table.matrix thead th.recv { box-shadow: inset 0 -4px 0 rgb(var(--heat-recv)); }
+  table.matrix td.tot.pay { background: rgba(var(--heat-pay), .22); }
+  table.matrix td.tot.recv { background: rgba(var(--heat-recv), .22); }
+  table.matrix:not(.focus) td.tot[data-p] { background: rgba(var(--heat-pay), .12); }
+  table.matrix:not(.focus) td.tot[data-r] { background: rgba(var(--heat-recv), .14); }
+  table.matrix td.tot.z { background: var(--surface-2); }
+  table.matrix thead th.tot-pay { box-shadow: inset 0 -4px 0 rgb(var(--heat-pay)); }
+  table.matrix tr.totrow th { box-shadow: inset 4px 0 0 rgb(var(--heat-recv)); }
+  .legend-line { font-size: 13px; color: var(--text-secondary); margin-top: 12px; display: flex; gap: 8px 20px; flex-wrap: wrap; align-items: center; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+  .swatch.pay { background: rgba(var(--heat-pay), .55); }
+  .swatch.recv { background: rgba(var(--heat-recv), .55); }
+  .swatch.neutral { background: rgba(var(--heat-neutral), .2); }
+  .ramp { display: inline-block; width: 72px; height: 12px; border-radius: 3px; vertical-align: -2px; margin: 0 6px; background: linear-gradient(90deg, rgba(var(--heat-amount), .08), rgba(var(--heat-amount), .58)); }
+
+  /* Lists */
+  .tablewrap { overflow-x: auto; }
+  table.list { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  table.list th, table.list td { padding: 10px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  table.list th { font: 600 12.5px var(--ui); color: var(--text-secondary); }
+  table.list tbody tr:hover { background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
+  table.list td.num, table.list th.num { text-align: right; white-space: nowrap; }
+  tr.excluded td:not(:first-child) { opacity: .45; }
+  .pill { display: inline-block; font: 600 11.5px var(--ui); padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border); white-space: nowrap; }
+  .pill.pay { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: transparent; }
+  .warn { color: var(--neg); font-size: 12.5px; margin-top: 4px; }
+  .ok { color: var(--text-secondary); font-size: 12.5px; margin-top: 4px; }
+  .settle { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .settle li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: 12px; }
+  .settle .arrow { color: var(--text-secondary); font-size: 13px; }
+  .settle b { font-variant-numeric: tabular-nums; font-family: var(--ui); }
+  .empty { padding: 28px; text-align: center; color: var(--text-secondary); }
+
+  /* Side panel for the cell breakdown */
+  .backdrop { position: fixed; inset: 0; background: rgba(5, 20, 15, .45); display: flex; justify-content: flex-end; z-index: 50; }
+  .modal { background: var(--surface-1); width: min(580px, 100%); height: 100%; overflow-y: auto; padding: 24px clamp(16px, 3vw, 28px) 40px; box-shadow: -12px 0 40px rgba(0, 0, 0, .25); animation: slide .2s ease-out; }
+  @keyframes slide { from { transform: translateX(40px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .modal, input.switch, input.switch::after, table.matrix td.cell { animation: none; transition: none; } }
+  .modal h3 { font-size: 22px; line-height: 1.2; padding-right: 90px; }
+  .modal .big { font: 700 36px var(--ui); margin: 10px 0 18px; font-variant-numeric: tabular-nums; }
+  .modal .close { float: right; }
+  .modal h4 { font-size: 16px; margin: 24px 0 6px; }
+  details { border: 1px solid var(--border); border-radius: 12px; margin-top: 10px; overflow: hidden; }
+  details summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: 14px; background: var(--surface-2); }
+  details table.list { font-size: 13.5px; }
+
+  /* Charts */
+  .chart { width: 100%; position: relative; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart text { fill: var(--text-secondary); font-size: 12px; font-family: var(--text); }
+  .chart .lbl { fill: var(--text-primary); font-size: 13px; }
+  .chart .grid { stroke: var(--border); stroke-width: 1; }
+  .chart .axis { stroke: var(--text-secondary); stroke-width: 1; opacity: .5; }
+  .tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.18); z-index: 60; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .filters { display: grid; grid-template-columns: repeat(3, minmax(0, auto)) minmax(0, 1fr); gap: 12px; margin-bottom: 14px; align-items: end; }
+  @media (max-width: 720px) { .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .filters .field:last-child { grid-column: 1 / -1; } .filters select { width: 100%; } }
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="wrap">
+    <header class="top">
+      <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Balance matrix</div>
+      <span class="readonly" title="This page only sends GET requests to four read endpoints. It cannot create, edit or delete anything in SplitPro.">Read-only</span>
+      <span class="who" id="who"></span>
+      <button id="btnDisconnect" class="hidden">Disconnect</button>
+    </header>
+
+    <!-- Connect -->
+    <section class="hero" id="connectCard">
+      <div>
+        <h1>Who owes whom, across every SplitPro group</h1>
+        <p>Connect with an API key to add up every group's balances into one payment matrix. The page only reads data from SplitPro. It never writes anything.</p>
+        <div class="preview" aria-hidden="true">
+          <span style="--o:.12"></span><span style="--o:.5"></span><span style="--o:.22"></span><span style="--o:.75"></span>
+          <span style="--o:.35"></span><span style="--o:.1"></span><span style="--o:.62"></span><span style="--o:.18"></span>
+          <span style="--o:.85"></span><span style="--o:.28"></span><span style="--o:.12"></span><span style="--o:.44"></span>
+        </div>
+      </div>
+      <div class="connect">
+        <h2>Connect to SplitPro</h2>
+        <div class="field">
+          <label for="inUrl">Server URL <span id="urlHint"></span></label>
+          <input id="inUrl" type="url" placeholder="https://split.example.com">
+        </div>
+        <div class="field">
+          <label for="inKey">API key, from Account, API keys in SplitPro</label>
+          <input id="inKey" type="password" placeholder="spro_..." autocomplete="off">
+        </div>
+        <label class="check"><input type="checkbox" class="switch" id="inRemember"> Remember URL and key on this device</label>
+        <div class="btns">
+          <button class="primary" id="btnConnect">Connect</button>
+          <button id="btnDemo">Try demo data</button>
+        </div>
+        <div id="connectErr" class="err"></div>
+        <div id="loadProgress" class="progress hidden"><div></div></div>
+        <p id="loadStatus" class="note"></p>
+        <p class="note" id="hostNote">
+          SplitPro's API sends no CORS headers, so host this file on your SplitPro domain, for example
+          <code>https://split.example.com/balance-matrix/</code>, and leave the server URL empty.
+          To run it on your own computer, use <code>node serve.js https://your-splitpro-host</code>.
+        </p>
+      </div>
+    </section>
+
+    <!-- Summary for the signed-in person -->
+    <section class="summary hidden" id="summary">
+      <div class="finding" id="finding"></div>
+      <div class="figs" id="figs"></div>
+      <nav class="tabs" aria-label="Views">
+        <button class="on" data-tab="balances">Balances</button>
+        <button data-tab="tx">Transactions</button>
+      </nav>
+    </section>
+  </div>
+</div>
+
+<section id="app" class="hidden">
+  <div class="toolbar">
+    <div class="wrap">
+      <select id="selCurrency" aria-label="Currency" title="Currency"></select>
+      <div class="seg" id="segMode" role="group" aria-label="Matrix mode">
+        <button class="on" data-mode="net" title="Net across groups: debts in opposite directions in different groups offset each other">Net</button>
+        <button data-mode="gross" title="Gross per group: debts in each group are added up without offsetting">Gross</button>
+      </div>
+      <button id="groupSummary" class="link" title="Go to group settings"></button>
+      <span class="grow"></span>
+      <details class="menu" id="viewMenu">
+        <summary>View</summary>
+        <div class="pop">
+          <label class="check"><input type="checkbox" class="switch" id="chkHideSettled" checked> Hide settled people</label>
+          <label class="check"><input type="checkbox" class="switch" id="chkCompact"> Compact matrix</label>
+          <div class="viewctl width"><span class="muted" id="lblWidth">Page width</span>
+            <span class="seg sm" id="segWidth" role="group" aria-labelledby="lblWidth">
+              <button data-w="standard">Standard</button><button data-w="wide">Wide</button><button data-w="full">Full</button>
+            </span>
+          </div>
+        </div>
+      </details>
+      <button id="btnRefresh">Refresh</button>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <!-- Balances tab -->
+    <div id="tab-balances">
+      <section class="card">
+        <h2>Payment matrix</h2>
+        <p class="sub">Each row is a person who pays, each column a person who receives. Hover a name to see only that person's money, and click it to keep that view. Click an amount to see which groups it comes from.</p>
+        <div class="matrix-wrap"><table class="matrix" id="matrix"></table></div>
+        <div class="legend-line" id="matrixLegend"></div>
+      </section>
+
+      <div class="grid2">
+        <section class="card">
+          <h2>Net position per person</h2>
+          <p class="sub">Green is owed money overall, red owes money overall.</p>
+          <div class="chart" id="chartNet"></div>
+        </section>
+        <section class="card">
+          <h2>Fewest payments to clear everything</h2>
+          <p class="sub">Based on each person's net position across all included groups. Each payment still has to be recorded in a group in SplitPro.</p>
+          <div id="settleList"></div>
+        </section>
+      </div>
+
+      <section class="card" id="groupsCard">
+        <div class="card-head">
+          <div>
+            <h2>Group settings</h2>
+            <p class="sub">Choose which groups count toward the balances above. Groups with "simplify debts" on start as Simplified, as SplitPro shows them. Switch one to Full to rebuild its balances from its transactions and see who owes whom before simplifying.</p>
+          </div>
+          <div class="inline">
+            <button id="btnInclAll">Include all</button>
+            <button id="btnInclNone">Include none</button>
+          </div>
+        </div>
+        <div class="tablewrap"><table class="list" id="groupList"></table></div>
+      </section>
+    </div>
+
+    <!-- Transactions tab -->
+    <div id="tab-tx" class="hidden">
+      <section class="card" id="txLoadCard">
+        <div class="card-head">
+          <div>
+            <h2>Transactions</h2>
+            <p class="sub">Expenses and payments are fetched group by group, 100 at a time. Large histories take a few seconds.</p>
+          </div>
+          <button class="primary" id="btnLoadTx">Load all transactions</button>
+        </div>
+        <div id="txProgress" class="progress hidden"><div></div></div>
+        <p id="txStatus" class="note" style="margin-top:10px"></p>
+      </section>
+      <div id="txContent" class="hidden">
+        <div class="grid2">
+          <section class="card">
+            <h2>Spending per month</h2>
+            <p class="sub">Expenses in the selected currency, payments left out.</p>
+            <div class="chart" id="chartMonthly"></div>
+          </section>
+          <section class="card">
+            <h2>Who paid for expenses</h2>
+            <p class="sub">What each person paid up front, payments left out.</p>
+            <div class="chart" id="chartPaid"></div>
+          </section>
+        </div>
+        <section class="card">
+          <div class="filters">
+            <div class="field"><label for="fGroup">Group</label><select id="fGroup"></select></div>
+            <div class="field"><label for="fPerson">Person involved</label><select id="fPerson"></select></div>
+            <div class="field"><label for="fType">Type</label>
+              <select id="fType"><option value="">All</option><option value="exp">Expenses</option><option value="pay">Payments</option></select>
+            </div>
+            <div class="field"><label for="fSearch">Search</label><input id="fSearch" type="search" placeholder="Description"></div>
+          </div>
+          <p id="txCount" class="note" style="margin:0 0 8px"></p>
+          <div style="overflow:auto;max-height:70vh">
+            <table class="list" id="txTable"></table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</section>
+
+<div id="modalRoot"></div>
+<div id="tip" class="tip hidden"></div>
+
+<script>
+'use strict';
+/* ------------------------------------------------------------------ *
+ * State
+ * ------------------------------------------------------------------ */
+const S = {
+  base: '',            // server origin, '' means same origin (local proxy)
+  key: '',
+  demo: false,
+  me: null,
+  users: new Map(),    // id -> user
+  groups: [],          // {id, name, archived, simplify, memberIds, balances:[]}
+  expenses: new Map(), // groupId -> expense[]  (only groups loaded so far)
+  txAll: false,        // true once every group's transactions are loaded
+  settings: {},        // groupId -> {include, full}
+  currency: null,
+  mode: 'net',
+  hideSettled: true,
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ------------------------------------------------------------------ *
+ * API (read-only)
+ *
+ * Only GET requests to these query procedures are ever sent. SplitPro's
+ * tRPC API runs mutations (writes) only for POST requests, so a GET
+ * cannot change data on the server.
+ * ------------------------------------------------------------------ */
+const READ_ONLY_PROCS = Object.freeze(['user.me', 'group.getAllGroups', 'group.getGroupDetails', 'expense.getGroupExpenses']);
+async function api(proc, input) {
+  if (!READ_ONLY_PROCS.includes(proc)) throw new Error(`Blocked: ${proc} is not on the read-only list.`);
+  if (S.demo) return Demo.call(proc, input);
+  let url = `${S.base}/api/v1/${proc}`;
+  if (input !== undefined) url += `?input=${encodeURIComponent(JSON.stringify(input))}`;
+  let res;
+  try {
+    // credentials: 'omit' keeps SplitPro's login cookie out of the request, so only the API key is used.
+    res = await fetch(url, { method: 'GET', headers: { Authorization: `Bearer ${S.key}` }, cache: 'no-store', credentials: 'omit' });
+  } catch (e) {
+    throw new Error(`Could not reach ${url.split('?')[0]}.\nIf the server is on another domain than this page, the browser blocks it (CORS). Host this page on your SplitPro domain and leave the server URL empty.`);
+  }
+  let body;
+  try { body = await res.json(); } catch { body = null; }
+  if (!res.ok) {
+    const msg = body?.error?.message || body?.error?.json?.message || res.statusText;
+    if (res.status === 401) throw new Error('The server rejected the API key (401). Check that the key is correct and not expired.');
+    throw new Error(`${proc} failed (${res.status}): ${msg}`);
+  }
+  return body?.result?.data;
+}
+
+async function pool(items, limit, fn, onDone) {
+  const out = new Array(items.length);
+  let i = 0, done = 0;
+  async function worker() {
+    while (i < items.length) {
+      const idx = i++;
+      out[idx] = await fn(items[idx], idx);
+      done++; onDone && onDone(done, items.length);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * Loading
+ * ------------------------------------------------------------------ */
+function setProgress(el, frac) {
+  el.classList.toggle('hidden', frac == null);
+  if (frac != null) el.firstElementChild.style.width = `${Math.round(frac * 100)}%`;
+}
+
+function addUser(u) {
+  if (!u || u.id == null) return;
+  const prev = S.users.get(u.id);
+  if (!prev || (!prev.name && u.name)) S.users.set(u.id, u);
+}
+
+async function loadAll() {
+  $('connectErr').textContent = '';
+  $('loadStatus').textContent = 'Connecting...';
+  setProgress($('loadProgress'), 0);
+  $('btnConnect').disabled = true;
+  try {
+    S.me = await api('user.me');
+    addUser(S.me);
+    $('loadStatus').textContent = 'Fetching groups...';
+    const all = (await api('group.getAllGroups')) || [];
+    const groupStubs = all.map((g) => g.group).filter(Boolean);
+    groupStubs.forEach((g) => (g.groupUsers || []).forEach((gu) => addUser(gu.user)));
+    $('loadStatus').textContent = `Fetching balances for ${groupStubs.length} groups...`;
+    const details = await pool(groupStubs, 4, (g) => api('group.getGroupDetails', { groupId: g.id }),
+      (d, n) => setProgress($('loadProgress'), d / n));
+    S.groups = groupStubs.map((stub, i) => {
+      const d = details[i] || stub;
+      (d.groupUsers || []).forEach((gu) => addUser(gu.user));
+      return {
+        id: stub.id,
+        name: d.name ?? stub.name,
+        archived: !!(d.archivedAt ?? stub.archivedAt),
+        simplify: !!(d.simplifyDebts ?? stub.simplifyDebts),
+        memberIds: (d.groupUsers || stub.groupUsers || []).map((gu) => gu.userId),
+        balances: (d.groupBalances || []).map((b) => ({ ...b, amount: Number(b.amount) })),
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    S.expenses = new Map();
+    S.txAll = false;
+    initSettings();
+    showApp();
+    $('loadStatus').textContent = '';
+    setProgress($('loadProgress'), null);
+    // Groups saved as Full need their transactions to rebuild balances.
+    const needFull = S.groups.filter((g) => g.simplify && S.settings[g.id].full);
+    if (needFull.length) {
+      await pool(needFull, 3, (g) => fetchGroupExpenses(g));
+      renderAll();
+    }
+  } catch (e) {
+    $('connectErr').textContent = e.message;
+    $('loadStatus').textContent = '';
+    setProgress($('loadProgress'), null);
+  } finally {
+    $('btnConnect').disabled = false;
+  }
+}
+
+/**
+ * Fetch every expense of one group (all pages) into S.expenses.
+ *
+ * Currency conversions are two linked expenses. The API lists only the
+ * "from" side with participants and attaches the "to" side as
+ * `conversionTo` without participants. SplitPro always builds the "to"
+ * side as: paid by the receiver, receiver +amount, sender -amount, so it
+ * is rebuilt here from those fields.
+ */
+async function fetchGroupExpenses(g, onCount) {
+  const list = [];
+  let cursor;
+  for (let page = 0; page < 1000; page++) {
+    const input = { groupId: g.id, limit: 100 };
+    if (cursor) input.cursor = cursor;
+    const data = await api('expense.getGroupExpenses', input);
+    const items = data?.items || [];
+    items.forEach((e) => {
+      addUser(e.paidByUser);
+      const participants = (e.expenseParticipants || []).map((p) => ({ userId: p.userId, amount: Number(p.amount) }));
+      list.push({
+        id: e.id, name: e.name, groupId: g.id, currency: e.currency,
+        amount: Number(e.amount), paidBy: e.paidBy, splitType: e.splitType,
+        category: e.category, date: e.expenseDate, participants,
+      });
+      const to = e.conversionTo;
+      if (e.splitType === 'CURRENCY_CONVERSION' && to && !to.deletedAt) {
+        const sender = participants.find((p) => p.userId !== to.paidBy)?.userId ?? e.paidBy;
+        const amt = Number(to.amount);
+        list.push({
+          id: to.id, name: to.name, groupId: g.id, currency: to.currency,
+          amount: amt, paidBy: to.paidBy, splitType: to.splitType,
+          category: to.category, date: to.expenseDate,
+          participants: [{ userId: to.paidBy, amount: amt }, { userId: sender, amount: -amt }],
+        });
+      }
+    });
+    onCount && onCount(items.length);
+    if (!data?.nextCursor) break;
+    cursor = data.nextCursor;
+  }
+  S.expenses.set(g.id, list);
+  return list;
+}
+
+async function loadExpenses() {
+  const btn = $('btnLoadTx');
+  btn.disabled = true;
+  $('txStatus').textContent = '';
+  setProgress($('txProgress'), 0);
+  let count = 0;
+  try {
+    await pool(S.groups, 3, (g) => fetchGroupExpenses(g, (n) => {
+      count += n;
+      $('txStatus').textContent = `${count} transactions loaded...`;
+    }), (d, n) => setProgress($('txProgress'), d / n));
+    S.txAll = true;
+    renderAll();
+    $('txStatus').textContent = `${count} transactions loaded.`;
+    setProgress($('txProgress'), null);
+    btn.textContent = 'Reload transactions';
+  } catch (e) {
+    $('txStatus').innerHTML = `<span class="err">${esc(e.message)}</span>`;
+    setProgress($('txProgress'), null);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Formatting
+ * ------------------------------------------------------------------ */
+const fmtCache = new Map();
+function curInfo(cur) {
+  if (!fmtCache.has(cur)) {
+    let f, digits = 2;
+    try {
+      f = new Intl.NumberFormat(undefined, { style: 'currency', currency: cur });
+      digits = f.resolvedOptions().maximumFractionDigits;
+    } catch {
+      f = { format: (v) => `${v.toFixed(2)} ${cur}` };
+    }
+    fmtCache.set(cur, { f, digits });
+  }
+  return fmtCache.get(cur);
+}
+function money(minor, cur = S.currency) {
+  const { f, digits } = curInfo(cur);
+  return f.format(minor / 10 ** digits);
+}
+/** Whole units, no cents: used by the compact matrix. The exact amount stays in the cell's hover text. */
+const roundCache = new Map();
+function moneyRound(minor, cur = S.currency) {
+  const { digits } = curInfo(cur);
+  if (!roundCache.has(cur)) {
+    try { roundCache.set(cur, new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0, minimumFractionDigits: 0 })); }
+    catch { roundCache.set(cur, { format: (v) => `${Math.round(v)} ${cur}` }); }
+  }
+  return roundCache.get(cur).format(Math.round(minor / 10 ** digits));
+}
+function moneyShort(minor, cur = S.currency) {
+  const { digits } = curInfo(cur);
+  const v = minor / 10 ** digits;
+  const a = Math.abs(v);
+  if (a >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
+  if (a >= 1e4) return `${(v / 1e3).toFixed(0)}k`;
+  if (a >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
+  return v.toFixed(0);
+}
+function uname(id) {
+  const u = S.users.get(id);
+  return u?.name || u?.email || `User #${id}`;
+}
+function fmtDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/* ------------------------------------------------------------------ *
+ * Balance model
+ *
+ * A balance row {userId:U, friendId:F, amount:A} means: A > 0, F owes U.
+ * SplitPro returns every pair twice (mirrored, opposite sign), so only
+ * rows with A > 0 are used.
+ * ------------------------------------------------------------------ */
+/* Group settings: which groups count, and Simplified vs Full. Saved per server in localStorage. */
+function settingsKey() {
+  return `splitpro-matrix-groups:${S.demo ? 'demo' : S.base || location.origin}`;
+}
+function initSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(settingsKey()) || '{}'); } catch {}
+  S.settings = {};
+  S.groups.forEach((g) => {
+    const s = saved[g.id] || {};
+    S.settings[g.id] = { include: s.include ?? !g.archived, full: g.simplify ? !!s.full : true };
+  });
+}
+function saveSettings() {
+  try { localStorage.setItem(settingsKey(), JSON.stringify(S.settings)); } catch {}
+}
+function activeGroups() {
+  return S.groups.filter((g) => S.settings[g.id]?.include);
+}
+/** Simplified on the server, switched to Full here, and its transactions are loaded. */
+function isRebuilt(g) {
+  return g.simplify && S.settings[g.id]?.full && S.expenses.has(g.id);
+}
+function currencies() {
+  const set = new Set();
+  S.groups.forEach((g) => g.balances.forEach((b) => b.amount !== 0 && set.add(b.currency)));
+  S.expenses.forEach((l) => l.forEach((e) => set.add(e.currency)));
+  return [...set].sort();
+}
+
+/**
+ * Rebuild a group's unsimplified balances from its transactions, the same
+ * way SplitPro's BalanceView does: for every participant who is not the
+ * payer, their participant amount moves the pair balance. Returns rows in
+ * the API's shape, mirrored in both directions.
+ */
+function rebuildBalances(g) {
+  const acc = new Map();
+  for (const e of S.expenses.get(g.id) || []) {
+    for (const p of e.participants) {
+      if (p.userId === e.paidBy || !p.amount) continue;
+      // From the payer's side: participant amount < 0 means the participant owes the payer.
+      const k = `${e.paidBy}|${p.userId}|${e.currency}`;
+      acc.set(k, (acc.get(k) || 0) - p.amount);
+    }
+  }
+  const pair = new Map(); // normalise to "a < b"
+  acc.forEach((v, k) => {
+    const [u, f, cur] = k.split('|');
+    const a = Math.min(+u, +f), b = Math.max(+u, +f), sign = +u === a ? 1 : -1;
+    const key = `${a}|${b}|${cur}`;
+    pair.set(key, (pair.get(key) || 0) + sign * v);
+  });
+  const rows = [];
+  pair.forEach((v, k) => {
+    if (!v) return;
+    const [a, b, cur] = k.split('|');
+    rows.push({ userId: +a, friendId: +b, currency: cur, amount: v });
+    rows.push({ userId: +b, friendId: +a, currency: cur, amount: -v });
+  });
+  return rows;
+}
+function effectiveBalances(g) {
+  if (!isRebuilt(g)) return g.balances;
+  if (!g._rebuilt || g._rebuiltFrom !== S.expenses.get(g.id)) {
+    g._rebuilt = rebuildBalances(g);
+    g._rebuiltFrom = S.expenses.get(g.id);
+  }
+  return g._rebuilt;
+}
+/** Net position per person and currency. Simplification keeps these the same, so it checks a rebuild. */
+function netPositions(rows) {
+  const m = new Map();
+  rows.forEach((b) => { const k = `${b.userId}|${b.currency}`; m.set(k, (m.get(k) || 0) + b.amount); });
+  return m;
+}
+function rebuildMatchesServer(g) {
+  const a = netPositions(g.balances), b = netPositions(effectiveBalances(g));
+  for (const k of new Set([...a.keys(), ...b.keys()])) if ((a.get(k) || 0) !== (b.get(k) || 0)) return false;
+  return true;
+}
+
+/** debts[payer][receiver] = [{group, amount}] for the current currency (gross, per group). */
+function buildDebts() {
+  const debts = new Map();
+  for (const g of activeGroups()) {
+    for (const b of effectiveBalances(g)) {
+      if (b.currency !== S.currency || !(b.amount > 0) || b.userId === b.friendId) continue;
+      const payer = b.friendId, recv = b.userId;
+      if (!debts.has(payer)) debts.set(payer, new Map());
+      const row = debts.get(payer);
+      if (!row.has(recv)) row.set(recv, []);
+      row.get(recv).push({ group: g, amount: b.amount });
+    }
+  }
+  return debts;
+}
+function sumList(l) { return (l || []).reduce((s, x) => s + x.amount, 0); }
+
+function computeMatrix() {
+  const debts = buildDebts();
+  const gross = (p, r) => sumList(debts.get(p)?.get(r));
+  const people = new Set();
+  activeGroups().forEach((g) => g.memberIds.forEach((id) => people.add(id)));
+  debts.forEach((row, p) => { people.add(p); row.forEach((_, r) => people.add(r)); });
+
+  const cell = (p, r) => {
+    if (p === r) return 0;
+    if (S.mode === 'gross') return gross(p, r);
+    return Math.max(0, gross(p, r) - gross(r, p));
+  };
+  const net = new Map();
+  people.forEach((id) => {
+    let n = 0;
+    people.forEach((o) => { if (o !== id) n += gross(o, id) - gross(id, o); });
+    net.set(id, n);
+  });
+  let ids = [...people];
+  if (S.hideSettled) {
+    ids = ids.filter((id) => ids.some((o) => cell(id, o) > 0 || cell(o, id) > 0));
+  }
+  ids.sort((a, b) => (a === S.me?.id ? -1 : b === S.me?.id ? 1 : uname(a).localeCompare(uname(b))));
+  return { debts, ids, cell, gross, net };
+}
+
+/* ------------------------------------------------------------------ *
+ * Render: app shell
+ * ------------------------------------------------------------------ */
+function showApp() {
+  $('connectCard').classList.add('hidden');
+  $('summary').classList.remove('hidden');
+  $('app').classList.remove('hidden');
+  $('btnDisconnect').classList.remove('hidden');
+  $('who').textContent = S.demo ? 'Demo data' : `Signed in as ${uname(S.me.id)}${S.base ? ` on ${S.base.replace(/^https?:\/\//, '')}` : ''}`;
+  fillCurrency();
+  renderAll();
+}
+function fillCurrency() {
+  const list = currencies();
+  const pref = S.me?.currency || S.me?.defaultCurrency;
+  if (!list.includes(S.currency)) S.currency = list.includes(pref) ? pref : list[0] || pref || 'USD';
+  if (!list.length) list.push(S.currency);
+  $('selCurrency').innerHTML = list.map((c) => `<option ${c === S.currency ? 'selected' : ''}>${esc(c)}</option>`).join('');
+}
+function renderAll() {
+  renderMatrix();
+  renderSummary();
+  renderNetChart();
+  renderSettle();
+  renderGroups();
+  if (S.txAll) renderTx();
+}
+
+/* Initials badge, colored by user id. Red and green are left out: they mean pay and receive. */
+const AV_COLORS = ['#257de0', '#6a4ce2', '#f47230', '#e24d8b', '#c98a00', '#546e91', '#0e7c86', '#8a5a44'];
+function avatar(id, isMe = false) {
+  const words = uname(id).replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean);
+  const ini = ((words[0]?.[0] || '?') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  return `<span class="av${isMe ? ' me' : ''}" style="--c:${AV_COLORS[Math.abs(id) % AV_COLORS.length]}" aria-hidden="true">${esc(ini)}</span>`;
+}
+
+/* Headline in the band: the signed-in person's position in the selected currency. */
+function renderSummary() {
+  const M = S.lastMatrix, me = S.me?.id;
+  const everyone = [...M.net.keys()];
+  let pays = 0, recv = 0, total = 0;
+  everyone.forEach((p) => everyone.forEach((r) => {
+    const v = M.cell(p, r);
+    total += v;
+    if (p === me) pays += v;
+    if (r === me) recv += v;
+  }));
+  const net = M.net.get(me) || 0;
+  const ng = activeGroups().length;
+  const open = everyone.filter((id) => (M.net.get(id) || 0) !== 0).length;
+  const others = currencies().filter((c) => c !== S.currency);
+  $('finding').innerHTML = (net < 0 ? `You owe ${money(-net)}` : net > 0 ? `You're owed ${money(net)}` : `You're settled up in ${esc(S.currency)}`) +
+    `<small>${net ? `Net, in ${esc(S.currency)}, ` : ''}across ${ng} included group${ng === 1 ? '' : 's'}${others.length ? `. Also balances in ${others.map(esc).join(', ')}, pick the currency below.` : '.'}</small>`;
+  const figs = [
+    ['p', money(pays), S.mode === 'net' ? 'You pay, after netting' : 'You pay, per group'],
+    ['r', money(recv), S.mode === 'net' ? 'You receive, after netting' : 'You receive, per group'],
+    ['', money(total), 'Outstanding between everyone'],
+    ['', String(open), `People with open balances`],
+  ];
+  $('figs').innerHTML = figs.map(([c, v, l]) => `<div><b class="${c}">${v}</b><span>${l}</span></div>`).join('');
+}
+
+/* ------------------------------------------------------------------ *
+ * Render: matrix
+ * ------------------------------------------------------------------ */
+function renderMatrix() {
+  const M = computeMatrix();
+  S.lastMatrix = M;
+  const { ids, cell } = M;
+  const tbl = $('matrix');
+  if (!ids.length) {
+    tbl.innerHTML = `<tbody><tr><td class="empty">Everyone is settled up in ${esc(S.currency)}.</td></tr></tbody>`;
+    $('matrixLegend').innerHTML = '';
+    return;
+  }
+  // Log scale: a few large debts would otherwise wash out every small one.
+  // t runs from 0 (smallest non-zero cell) to 1 (largest), by ratio, not difference.
+  let lo = Infinity, hi = 0;
+  ids.forEach((p) => ids.forEach((r) => { const v = cell(p, r); if (v > 0) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }));
+  const shade = (v) => (hi > lo ? (Math.log(v) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : 1);
+  S.scale = { lo, hi };
+  const me = S.me?.id;
+  const nameTh = (id) => `<span class="who-cell">${avatar(id, id === me)}<span>${esc(uname(id))}${id === me ? '<span class="me-tag">YOU</span>' : ''}</span></span>`;
+
+  // Highlight picker: defaults to you; "undefined" means not chosen yet.
+  if (S.focus != null && !ids.includes(S.focus)) S.focus = null;
+
+  let h = '<thead><tr><th class="corner">Pays ↓<br>Receives →</th>';
+  // Names are on the left; the top row only needs each person's badge. Hover shows the name.
+  ids.forEach((r) => (h += `<th data-id="${r}" class="col-head" title="${esc(uname(r))}${r === me ? ' (you)' : ''}" aria-label="${esc(uname(r))}">${avatar(r, r === me)}</th>`));
+  h += '<th class="tot tot-pay">Total pays</th></tr></thead><tbody>';
+  const colTot = new Map();
+  ids.forEach((p) => {
+    let rowTot = 0;
+    h += `<tr><th data-id="${p}">${nameTh(p)}</th>`;
+    ids.forEach((r) => {
+      if (p === r) { h += '<td class="diag"></td>'; return; }
+      const v = cell(p, r);
+      rowTot += v;
+      colTot.set(r, (colTot.get(r) || 0) + v);
+      const t = v > 0 ? shade(v) : 0;
+      const title = v > 0 ? `${uname(p)} pays ${uname(r)} ${money(v)}` : `${uname(p)} owes ${uname(r)} nothing`;
+      h += `<td class="cell ${v > 0 ? 'v' : 'zero'}" style="--a:${t.toFixed(3)}" data-p="${p}" data-r="${r}" title="${esc(title)}">${v > 0 ? (view.compact ? moneyRound(v) : money(v)) : '–'}</td>`;
+    });
+    h += `<td class="tot ${rowTot ? '' : 'z'}" data-p="${p}">${rowTot ? (view.compact ? moneyRound(rowTot) : money(rowTot)) : '–'}</td></tr>`;
+  });
+  h += '<tr class="totrow"><th class="tot">Total receives</th>';
+  let grand = 0;
+  ids.forEach((r) => { const v = colTot.get(r) || 0; grand += v; h += `<td class="tot ${v ? '' : 'z'}" data-r="${r}">${v ? (view.compact ? moneyRound(v) : money(v)) : '–'}</td>`; });
+  h += `<td class="tot">${view.compact ? moneyRound(grand) : money(grand)}</td></tr></tbody>`;
+  tbl.innerHTML = h;
+  applyFocus(S.focus);
+}
+
+/** Focus one person: their row red (what they pay), their column green (what they receive), everything else faded. With no one, cells are a neutral blue-gray that shows only the amount. */
+function applyFocus(id) {
+  const tbl = $('matrix');
+  tbl.querySelectorAll('.pay, .recv').forEach((el) => el.classList.remove('pay', 'recv'));
+  tbl.classList.toggle('focus', id != null);
+  if (id != null) {
+    tbl.querySelectorAll(`[data-p="${id}"]`).forEach((el) => el.classList.add('pay'));
+    tbl.querySelectorAll(`[data-r="${id}"]`).forEach((el) => el.classList.add('recv'));
+    tbl.querySelector(`tbody th[data-id="${id}"]`)?.classList.add('pay');
+    tbl.querySelector(`thead th[data-id="${id}"]`)?.classList.add('recv');
+  }
+  const ids = S.lastMatrix?.ids || [];
+  const legend = id != null
+    ? `<span><span class="swatch pay"></span>${esc(uname(id))} pays</span><span><span class="swatch recv"></span>${esc(uname(id))} receives</span><span><span class="swatch neutral"></span>Between other people</span>`
+    : `<span>${S.scale && S.scale.hi > 0 ? `${money(S.scale.lo)}<span class="ramp"></span>${money(S.scale.hi)}, log scale` : ''}</span><span><span class="swatch pay"></span>Total each person pays</span><span><span class="swatch recv"></span>Total each person receives</span><span>Hover a name for that person's view</span>`;
+  $('matrixLegend').innerHTML = legend + [
+    `${ids.length} people`,
+    S.mode === 'net'
+      ? 'Net: if two people owe each other in different groups, only the difference is shown.'
+      : 'Gross: debts in opposite directions in different groups are not offset.',
+  ].map((s) => `<span>${esc(s)}</span>`).join('');
+}
+
+$('matrix').addEventListener('click', (ev) => {
+  const th = ev.target.closest('th[data-id]');
+  if (th) {
+    const id = Number(th.dataset.id);
+    S.focus = S.focus === id ? null : id;
+    applyFocus(S.focus);
+    return;
+  }
+  const td = ev.target.closest('td.cell');
+  if (!td) return;
+  openBreakdown(Number(td.dataset.p), Number(td.dataset.r));
+});
+let previewId = null; // person shown while hovering a name, until the pointer leaves it
+let crossCell = null; // cell whose row and column headers are lit
+function crosshair(td) {
+  if (td === crossCell) return;
+  const tbl = $('matrix');
+  tbl.querySelectorAll('th.hl').forEach((el) => el.classList.remove('hl'));
+  crossCell = td;
+  if (!td) return;
+  tbl.querySelector(`tbody th[data-id="${td.dataset.p}"]`)?.classList.add('hl');
+  tbl.querySelector(`thead th[data-id="${td.dataset.r}"]`)?.classList.add('hl');
+}
+$('matrix').addEventListener('mouseover', (ev) => {
+  crosshair(ev.target.closest('td.cell'));
+  const th = ev.target.closest('th[data-id]');
+  const id = th ? Number(th.dataset.id) : null;
+  if (id === previewId) return;
+  previewId = id;
+  applyFocus(id ?? S.focus);
+});
+$('matrix').addEventListener('mouseleave', () => { previewId = null; crosshair(null); applyFocus(S.focus); });
+
+
+/* ------------------------------------------------------------------ *
+ * Breakdown modal
+ * ------------------------------------------------------------------ */
+function pairExpenses(p, r, groupId) {
+  // Effect of each expense on "p owes r", in the current currency.
+  if (!S.expenses.has(groupId)) return null;
+  const out = [];
+  const list = S.expenses.get(groupId) || [];
+  for (const e of list) {
+    if (e.currency !== S.currency) continue;
+    let eff = 0;
+    if (e.paidBy === r) {
+      const part = e.participants.find((x) => x.userId === p);
+      if (part) eff = -part.amount;
+    } else if (e.paidBy === p) {
+      const part = e.participants.find((x) => x.userId === r);
+      if (part) eff = part.amount;
+    }
+    if (eff !== 0) out.push({ e, eff });
+  }
+  return out;
+}
+
+function openBreakdown(p, r) {
+  const M = S.lastMatrix;
+  const pr = M.debts.get(p)?.get(r) || [];
+  const rp = M.debts.get(r)?.get(p) || [];
+  const byGroup = new Map();
+  pr.forEach(({ group, amount }) => byGroup.set(group.id, { group, v: (byGroup.get(group.id)?.v || 0) + amount }));
+  rp.forEach(({ group, amount }) => byGroup.set(group.id, { group, v: (byGroup.get(group.id)?.v || 0) - amount }));
+  const rows = [...byGroup.values()].sort((a, b) => b.v - a.v);
+  const shown = M.cell(p, r);
+  const netv = M.gross(p, r) - M.gross(r, p);
+
+  let h = `<div class="modal" role="dialog" aria-modal="true">
+    <button class="close" data-close>Close</button>
+    <h3>${esc(uname(p))} pays ${esc(uname(r))}</h3>
+    <div class="muted">${esc(S.currency)}, ${S.mode === 'net' ? 'net across groups' : 'gross per group'}</div>
+    <div class="big">${money(shown)}</div>`;
+  if (S.mode === 'gross' && rp.length) {
+    h += `<p class="muted" style="margin-top:-6px">In the other direction, ${esc(uname(r))} owes ${esc(uname(p))} ${money(M.gross(r, p))} in other groups. Net: ${netv >= 0 ? `${esc(uname(p))} pays ${money(netv)}` : `${esc(uname(r))} pays ${money(-netv)}`}.</p>`;
+  }
+  if (!rows.length) {
+    h += `<p class="muted">No outstanding balance between these two in any group.</p>`;
+  } else {
+    h += `<table class="list"><thead><tr><th>Group</th><th>Direction</th><th class="num">Amount</th></tr></thead><tbody>`;
+    rows.forEach(({ group, v }) => {
+      h += `<tr><td>${esc(group.name)}${group.archived ? ' <span class="pill">archived</span>' : ''}${group.simplify ? (isRebuilt(group) ? ' <span class="pill">full, rebuilt</span>' : ' <span class="pill">simplified</span>') : ''}</td>
+        <td>${v >= 0 ? `${esc(uname(p))} owes ${esc(uname(r))}` : `${esc(uname(r))} owes ${esc(uname(p))}`}</td>
+        <td class="num ${v >= 0 ? 'neg' : 'pos'}">${v >= 0 ? '+' : '−'}${money(Math.abs(v))}</td></tr>`;
+    });
+    h += `<tr><td colspan="2"><b>Net</b></td><td class="num"><b>${netv >= 0 ? `${esc(uname(p))} pays ${money(netv)}` : `${esc(uname(r))} pays ${money(-netv)}`}</b></td></tr>`;
+    h += `</tbody></table>`;
+
+    // Expense level detail
+    const missing = rows.filter(({ group }) => !S.expenses.has(group.id));
+    if (missing.length) {
+      h += `<p class="note">Load transactions to see the expenses and payments behind each group's amount. <button data-loadtx>Load transactions</button></p>`;
+    } else {
+      const simplifiedHere = rows.some(({ group }) => group.simplify && !isRebuilt(group));
+      h += `<h4 style="margin:18px 0 6px">Transactions between them</h4><p class="note" style="margin-top:0">Each line shows how much the item adds to what ${esc(uname(p))} owes ${esc(uname(r))}.${simplifiedHere ? ' Groups shown as Simplified will not add up to the group amount above. Switch them to Full in Group settings to make them match.' : ''}</p>`;
+      rows.forEach(({ group }) => {
+        const list = pairExpenses(p, r, group.id) || [];
+        const sum = list.reduce((s, x) => s + x.eff, 0);
+        h += `<details ${rows.length === 1 ? 'open' : ''}><summary>${esc(group.name)}: ${list.length} items, total ${sum >= 0 ? '+' : '−'}${money(Math.abs(sum))}</summary>
+          <table class="list"><tbody>`;
+        list.slice().sort((a, b) => new Date(b.e.date) - new Date(a.e.date)).forEach(({ e, eff }) => {
+          const isPay = e.splitType === 'SETTLEMENT';
+          h += `<tr><td class="muted" style="white-space:nowrap">${fmtDate(e.date)}</td>
+            <td>${esc(e.name)} ${isPay ? '<span class="pill pay">payment</span>' : ''}<div class="muted" style="font-size:12px">${esc(uname(e.paidBy))} paid ${money(e.amount, e.currency)}</div></td>
+            <td class="num ${eff >= 0 ? 'neg' : 'pos'}">${eff >= 0 ? '+' : '−'}${money(Math.abs(eff))}</td></tr>`;
+        });
+        h += `</tbody></table></details>`;
+      });
+    }
+  }
+  h += `</div>`;
+  const root = $('modalRoot');
+  root.innerHTML = `<div class="backdrop">${h}</div>`;
+  const bd = root.firstElementChild;
+  bd.addEventListener('click', async (ev) => {
+    if (ev.target === bd || ev.target.hasAttribute('data-close')) root.innerHTML = '';
+    if (ev.target.hasAttribute('data-loadtx')) {
+      ev.target.disabled = true; ev.target.textContent = 'Loading...';
+      await pool(missing.map((x) => x.group), 3, (g) => fetchGroupExpenses(g));
+      renderAll();
+      openBreakdown(p, r);
+    }
+  });
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('modalRoot').innerHTML = ''; });
+
+/* ------------------------------------------------------------------ *
+ * Settle-up suggestion (greedy min cash flow on net positions)
+ * ------------------------------------------------------------------ */
+function renderSettle() {
+  const { net } = S.lastMatrix;
+  const cred = [], debt = [];
+  net.forEach((v, id) => { if (v > 0) cred.push({ id, v }); else if (v < 0) debt.push({ id, v: -v }); });
+  cred.sort((a, b) => b.v - a.v); debt.sort((a, b) => b.v - a.v);
+  const pays = [];
+  let i = 0, j = 0;
+  while (i < debt.length && j < cred.length) {
+    const x = Math.min(debt[i].v, cred[j].v);
+    if (x > 0) pays.push({ from: debt[i].id, to: cred[j].id, v: x });
+    debt[i].v -= x; cred[j].v -= x;
+    if (debt[i].v === 0) i++;
+    if (cred[j].v === 0) j++;
+  }
+  const t = $('settleList');
+  if (!pays.length) { t.innerHTML = '<p class="empty">Nothing to settle.</p>'; return; }
+  const me = S.me?.id;
+  const who = (id) => `<span class="who-cell">${avatar(id)}<span>${esc(uname(id))}${id === me ? ' <span class="me-tag">YOU</span>' : ''}</span></span>`;
+  t.innerHTML = `<ol class="settle">` +
+    pays.map((x) => `<li>${who(x.from)}<span class="arrow">pays</span>${who(x.to)}<b>${money(x.v)}</b></li>`).join('') + `</ol>`;
+}
+
+/* ------------------------------------------------------------------ *
+ * Group settings table
+ * ------------------------------------------------------------------ */
+const loadingGroups = new Set();
+function renderGroups() {
+  const me = S.me?.id;
+  const rows = S.groups.map((g) => {
+    let out = 0, mine = 0, pairs = 0;
+    effectiveBalances(g).forEach((b) => {
+      if (b.currency !== S.currency || !(b.amount > 0)) return;
+      out += b.amount; pairs++;
+      if (b.userId === me) mine += b.amount;
+      if (b.friendId === me) mine -= b.amount;
+    });
+    return { g, out, mine, pairs };
+  }).sort((a, b) => (a.g.archived - b.g.archived) || a.g.name.localeCompare(b.g.name));
+
+  const modeCell = (g) => {
+    if (!g.simplify) return `<span class="muted" title="Simplify debts is off for this group in SplitPro, so its balances are already full.">Full</span>`;
+    const full = S.settings[g.id].full;
+    const busy = loadingGroups.has(g.id);
+    let note = '';
+    if (busy) note = '<div class="ok">Loading transactions...</div>';
+    else if (full && isRebuilt(g)) note = rebuildMatchesServer(g)
+      ? '<div class="ok" title="Simplifying keeps each person\'s total the same, so the rebuild is checked against the server\'s totals.">Rebuilt from transactions, totals match SplitPro</div>'
+      : '<div class="warn" title="Each person\'s total should be the same before and after simplifying. A mismatch can come from future-dated expenses the server leaves out, or from a currency conversion.">Rebuilt totals differ from SplitPro</div>';
+    return `<div class="seg sm" data-gid="${g.id}">
+        <button data-full="0" class="${full ? '' : 'on'}" ${busy ? 'disabled' : ''}>Simplified</button>
+        <button data-full="1" class="${full ? 'on' : ''}" ${busy ? 'disabled' : ''}>Full</button>
+      </div>${note}`;
+  };
+
+  $('groupList').innerHTML = `<thead><tr><th>Included</th><th>Group</th><th>Balances</th><th class="num">Members</th><th class="num">Outstanding (${esc(S.currency)})</th><th class="num">Your balance</th></tr></thead><tbody>` +
+    rows.map(({ g, out, mine, pairs }) => {
+      const inc = S.settings[g.id].include;
+      return `<tr class="${inc ? '' : 'excluded'}">
+      <td><input type="checkbox" class="switch" data-inc="${g.id}" ${inc ? 'checked' : ''} aria-label="Include ${esc(g.name)}"></td>
+      <td>${esc(g.name)}${g.archived ? ' <span class="pill">archived</span>' : ''}</td>
+      <td>${modeCell(g)}</td>
+      <td class="num">${g.memberIds.length}</td>
+      <td class="num">${out ? `${money(out)}<div class="ok">${pairs} debt${pairs > 1 ? 's' : ''}</div>` : '<span class="muted">settled</span>'}</td>
+      <td class="num ${mine > 0 ? 'pos' : mine < 0 ? 'neg' : 'muted'}">${mine > 0 ? `you get ${money(mine)}` : mine < 0 ? `you owe ${money(-mine)}` : '–'}</td>
+    </tr>`;
+    }).join('') + `</tbody>`;
+
+  const n = activeGroups().length;
+  $('groupSummary').textContent = `${n} of ${S.groups.length} groups`;
+}
+
+$('groupList').addEventListener('change', (ev) => {
+  const id = ev.target.dataset.inc;
+  if (!id) return;
+  S.settings[id].include = ev.target.checked;
+  saveSettings();
+  renderAll();
+});
+$('groupList').addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button[data-full]');
+  if (!b || b.disabled) return;
+  const gid = Number(b.closest('[data-gid]').dataset.gid);
+  const g = S.groups.find((x) => x.id === gid);
+  const full = b.dataset.full === '1';
+  if (S.settings[gid].full === full) return;
+  S.settings[gid].full = full;
+  saveSettings();
+  if (full && !S.expenses.has(gid)) {
+    loadingGroups.add(gid);
+    renderGroups();
+    try {
+      await fetchGroupExpenses(g);
+    } catch (e) {
+      S.settings[gid].full = false;
+      saveSettings();
+      alert(`Could not load transactions for ${g.name}: ${e.message}`);
+    } finally {
+      loadingGroups.delete(gid);
+    }
+  }
+  renderAll();
+});
+function setAllIncluded(v) {
+  S.groups.forEach((g) => (S.settings[g.id].include = v));
+  saveSettings();
+  renderAll();
+}
+$('groupSummary').addEventListener('click', () => $('groupsCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+// Close the View menu when clicking elsewhere or pressing Escape.
+document.addEventListener('click', (e) => { const m = $('viewMenu'); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('viewMenu').open = false; });
+$('btnInclAll').addEventListener('click', () => setAllIncluded(true));
+$('btnInclNone').addEventListener('click', () => setAllIncluded(false));
+
+/* ------------------------------------------------------------------ *
+ * Charts (plain SVG)
+ * ------------------------------------------------------------------ */
+const tip = $('tip');
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.classList.remove('hidden');
+  const w = tip.offsetWidth;
+  let x = ev.clientX + 14; if (x + w > innerWidth - 8) x = ev.clientX - w - 14;
+  tip.style.left = `${x}px`; tip.style.top = `${ev.clientY + 14}px`;
+}
+function hideTip() { tip.classList.add('hidden'); }
+function bindTips(container, data) {
+  container.querySelectorAll('[data-i]').forEach((el) => {
+    el.addEventListener('mousemove', (ev) => showTip(ev, data[Number(el.dataset.i)]));
+    el.addEventListener('mouseleave', hideTip);
+  });
+}
+
+/** Horizontal bars. items: [{label, value, color, tip}]. Supports negative values (diverging). */
+function hbars(el, items, { diverging = false } = {}) {
+  if (!items.length) { el.innerHTML = '<p class="muted">No data.</p>'; return; }
+  const W = el.clientWidth || 500, rowH = 26, labW = Math.min(150, W * 0.32), valW = 90;
+  const H = items.length * rowH + 8;
+  const plotW = W - labW - valW;
+  const maxAbs = Math.max(...items.map((d) => Math.abs(d.value)), 1);
+  const zeroX = diverging ? labW + plotW / 2 : labW;
+  const scale = diverging ? (plotW / 2) / maxAbs : plotW / maxAbs;
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img">`;
+  s += `<line class="axis" x1="${zeroX}" x2="${zeroX}" y1="0" y2="${H - 4}"/>`;
+  items.forEach((d, i) => {
+    const y = 4 + i * rowH, bh = 14, by = y + (rowH - bh) / 2 - 2;
+    const len = Math.max(Math.abs(d.value) * scale, d.value ? 2 : 0);
+    const x = d.value >= 0 ? zeroX : zeroX - len;
+    s += `<g data-i="${i}">
+      <rect x="0" y="${y - 2}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text class="lbl" x="${labW - 8}" y="${by + 11}" text-anchor="end">${esc(d.label.length > 20 ? d.label.slice(0, 19) + '…' : d.label)}</text>
+      <rect x="${x}" y="${by}" width="${len}" height="${bh}" rx="4" fill="${d.color}"/>
+      <text x="${W - 4}" y="${by + 11}" text-anchor="end">${esc(d.valueLabel)}</text>
+    </g>`;
+  });
+  s += `</svg>`;
+  el.innerHTML = s;
+  bindTips(el, items.map((d) => d.tip));
+}
+
+/** Vertical bars over time. items: [{label, value, tip}] */
+function vbars(el, items) {
+  if (!items.length) { el.innerHTML = '<p class="muted">No data.</p>'; return; }
+  const W = el.clientWidth || 500, H = 220, padL = 44, padB = 24, padT = 8;
+  const plotW = W - padL - 4, plotH = H - padB - padT;
+  const max = Math.max(...items.map((d) => d.value), 1);
+  const nice = niceMax(max);
+  const bw = plotW / items.length;
+  const barW = Math.max(2, Math.min(36, bw - 2));
+  let s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img">`;
+  for (let k = 0; k <= 4; k++) {
+    const v = (nice * k) / 4, y = padT + plotH - (v / nice) * plotH;
+    s += `<line class="grid" x1="${padL}" x2="${W}" y1="${y}" y2="${y}"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end">${moneyShort(v)}</text>`;
+  }
+  const every = Math.ceil(items.length / Math.max(1, Math.floor(plotW / 54)));
+  items.forEach((d, i) => {
+    const h = (d.value / nice) * plotH, x = padL + i * bw + (bw - barW) / 2, y = padT + plotH - h;
+    s += `<g data-i="${i}"><rect x="${padL + i * bw}" y="${padT}" width="${bw}" height="${plotH}" fill="transparent"/>`;
+    if (h > 0) s += `<path d="${topRounded(x, y, barW, h, Math.min(4, barW / 2))}" fill="var(--bar)"/>`;
+    s += `</g>`;
+    if (i % every === 0) s += `<text x="${padL + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(d.label)}</text>`;
+  });
+  s += `<line class="axis" x1="${padL}" x2="${W}" y1="${padT + plotH}" y2="${padT + plotH}"/></svg>`;
+  el.innerHTML = s;
+  bindTips(el, items.map((d) => d.tip));
+}
+function topRounded(x, y, w, h, r) {
+  r = Math.min(r, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function niceMax(v) {
+  const p = 10 ** Math.floor(Math.log10(v)), m = v / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+
+function renderNetChart() {
+  const { net, ids } = S.lastMatrix;
+  const items = ids.map((id) => ({ id, v: net.get(id) || 0 }))
+    .filter((d) => !S.hideSettled || d.v !== 0)
+    .sort((a, b) => b.v - a.v)
+    .map((d) => ({
+      label: uname(d.id) + (d.id === S.me?.id ? ' (you)' : ''),
+      value: d.v,
+      color: d.v >= 0 ? 'var(--pos)' : 'var(--neg)',
+      valueLabel: (d.v > 0 ? '+' : d.v < 0 ? '−' : '') + money(Math.abs(d.v)),
+      tip: `<b>${esc(uname(d.id))}</b><br>${d.v > 0 ? `is owed ${money(d.v)}` : d.v < 0 ? `owes ${money(-d.v)}` : 'settled'}`,
+    }));
+  hbars($('chartNet'), items, { diverging: true });
+}
+
+/* ------------------------------------------------------------------ *
+ * Transactions tab
+ * ------------------------------------------------------------------ */
+function allTx() {
+  const out = [];
+  const gids = new Set(activeGroups().map((g) => g.id));
+  S.expenses.forEach((l, gid) => { if (gids.has(gid)) out.push(...l); });
+  return out;
+}
+function renderTx() {
+  $('txContent').classList.remove('hidden');
+  const groupsById = new Map(S.groups.map((g) => [g.id, g]));
+  const txAll = allTx();
+  const cur = txAll.filter((e) => e.currency === S.currency);
+
+  // filters
+  const fg = $('fGroup'), fp = $('fPerson');
+  const keepG = fg.value, keepP = fp.value;
+  fg.innerHTML = '<option value="">All groups</option>' + activeGroups().map((g) => `<option value="${g.id}">${esc(g.name)}</option>`).join('');
+  const people = new Set(); txAll.forEach((e) => { people.add(e.paidBy); e.participants.forEach((p) => people.add(p.userId)); });
+  fp.innerHTML = '<option value="">Anyone</option>' + [...people].sort((a, b) => uname(a).localeCompare(uname(b))).map((id) => `<option value="${id}">${esc(uname(id))}</option>`).join('');
+  fg.value = keepG; fp.value = keepP;
+
+  // charts (selected currency, expenses only)
+  const exp = cur.filter((e) => e.splitType !== 'SETTLEMENT' && e.splitType !== 'CURRENCY_CONVERSION');
+  const byMonth = new Map();
+  exp.forEach((e) => { const k = e.date.slice(0, 7); byMonth.set(k, (byMonth.get(k) || 0) + e.amount); });
+  const months = [...byMonth.keys()].sort();
+  const series = [];
+  if (months.length) {
+    let [y, m] = months[0].split('-').map(Number);
+    const [ly, lm] = months[months.length - 1].split('-').map(Number);
+    while (y < ly || (y === ly && m <= lm)) {
+      const k = `${y}-${String(m).padStart(2, '0')}`;
+      const label = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+      const v = byMonth.get(k) || 0;
+      series.push({ label, value: v, tip: `<b>${esc(label)}</b><br>${money(v)} spent` });
+      if (++m > 12) { m = 1; y++; }
+    }
+  }
+  vbars($('chartMonthly'), series);
+
+  const paid = new Map();
+  exp.forEach((e) => paid.set(e.paidBy, (paid.get(e.paidBy) || 0) + e.amount));
+  hbars($('chartPaid'), [...paid.entries()].sort((a, b) => b[1] - a[1]).map(([id, v]) => ({
+    label: uname(id), value: v, color: 'var(--bar)', valueLabel: money(v),
+    tip: `<b>${esc(uname(id))}</b><br>paid ${money(v)} for expenses`,
+  })));
+
+  renderTxTable(groupsById);
+}
+function renderTxTable(groupsById = new Map(S.groups.map((g) => [g.id, g]))) {
+  if (!S.txAll) return;
+  const g = $('fGroup').value, p = $('fPerson').value, t = $('fType').value, q = $('fSearch').value.trim().toLowerCase();
+  const me = S.me?.id;
+  let list = allTx().filter((e) => e.currency === S.currency);
+  if (g) list = list.filter((e) => e.groupId === Number(g));
+  if (p) list = list.filter((e) => e.paidBy === Number(p) || e.participants.some((x) => x.userId === Number(p) && x.amount !== 0));
+  if (t === 'pay') list = list.filter((e) => e.splitType === 'SETTLEMENT');
+  if (t === 'exp') list = list.filter((e) => e.splitType !== 'SETTLEMENT');
+  if (q) list = list.filter((e) => e.name.toLowerCase().includes(q));
+  list.sort((a, b) => new Date(b.date) - new Date(a.date));
+  const total = list.filter((e) => e.splitType !== 'SETTLEMENT').reduce((s, e) => s + e.amount, 0);
+  $('txCount').textContent = `${list.length} items in ${S.currency}. Expenses total ${money(total)}.`;
+  const shown = list.slice(0, 1000);
+  $('txTable').innerHTML = `<thead><tr><th>Date</th><th>Description</th><th>Group</th><th>Paid by</th><th class="num">Amount</th><th>Split</th><th class="num">Your effect</th></tr></thead><tbody>` +
+    shown.map((e) => {
+      const isPay = e.splitType === 'SETTLEMENT';
+      const mine = e.participants.find((x) => x.userId === me)?.amount || 0;
+      const split = e.participants.filter((x) => x.userId !== e.paidBy && x.amount !== 0)
+        .map((x) => `${uname(x.userId)} ${money(Math.abs(x.amount))}`).join(', ');
+      return `<tr>
+        <td class="muted" style="white-space:nowrap">${fmtDate(e.date)}</td>
+        <td>${esc(e.name)} ${isPay ? '<span class="pill pay">payment</span>' : ''}</td>
+        <td>${esc(groupsById.get(e.groupId)?.name || '')}</td>
+        <td>${esc(uname(e.paidBy))}</td>
+        <td class="num">${money(e.amount)}</td>
+        <td class="muted" style="font-size:12.5px;max-width:320px">${isPay ? `to ${esc(split.replace(/ [^ ]+$/, ''))}` : esc(split)}</td>
+        <td class="num ${mine > 0 ? 'pos' : mine < 0 ? 'neg' : 'muted'}">${mine ? (mine > 0 ? '+' : '−') + money(Math.abs(mine)) : '–'}</td>
+      </tr>`;
+    }).join('') + `</tbody>` + (list.length > shown.length ? `<tfoot><tr><td colspan="7" class="muted">Showing the newest 1000. Use the filters to narrow down.</td></tr></tfoot>` : '');
+}
+['fGroup', 'fPerson', 'fType'].forEach((id) => $(id).addEventListener('change', () => renderTxTable()));
+$('fSearch').addEventListener('input', () => renderTxTable());
+
+/* ------------------------------------------------------------------ *
+ * Wiring
+ * ------------------------------------------------------------------ */
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('tab-balances').classList.toggle('hidden', b.dataset.tab !== 'balances');
+  $('tab-tx').classList.toggle('hidden', b.dataset.tab !== 'tx');
+  if (b.dataset.tab === 'tx' && S.txAll) renderTx();
+  if (b.dataset.tab === 'balances') renderAll();
+}));
+$('segMode').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.mode = b.dataset.mode;
+  $('segMode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  renderMatrix();
+  renderSummary();
+});
+/* Page width and matrix density, remembered on this device. */
+const VIEW_KEY = 'splitpro-matrix-view';
+let view = { width: 'wide', compact: false };
+try { view = { ...view, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') }; } catch {}
+function applyView(rerender) {
+  document.body.classList.remove('w-standard', 'w-wide', 'w-full');
+  document.body.classList.add(`w-${view.width}`);
+  document.body.classList.toggle('compact', view.compact);
+  $('segWidth').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.w === view.width));
+  $('chkCompact').checked = view.compact;
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(view)); } catch {}
+  // Charts are drawn at their current width, so draw them again.
+  if (rerender && S.lastMatrix) { renderMatrix(); renderNetChart(); if (S.txAll) renderTx(); }
+}
+$('segWidth').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-w]'); if (!b) return;
+  view.width = b.dataset.w; applyView(true);
+});
+$('chkCompact').addEventListener('change', (e) => { view.compact = e.target.checked; applyView(true); });
+applyView(false);
+
+$('selCurrency').addEventListener('change', (e) => { S.currency = e.target.value; renderAll(); });
+$('chkHideSettled').addEventListener('change', (e) => { S.hideSettled = e.target.checked; renderAll(); });
+$('btnRefresh').addEventListener('click', async () => {
+  const hadTx = S.txAll;
+  $('btnRefresh').disabled = true;
+  await loadAll();
+  if (hadTx) await loadExpenses();
+  $('btnRefresh').disabled = false;
+});
+$('btnLoadTx').addEventListener('click', loadExpenses);
+let resizeT;
+addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.lastMatrix) { renderNetChart(); if (S.txAll) renderTx(); } }, 150); });
+
+$('btnConnect').addEventListener('click', () => {
+  S.demo = false;
+  S.base = $('inUrl').value.trim().replace(/\/+$/, '').replace(/\/api(\/v1)?$/, '');
+  S.key = $('inKey').value.trim();
+  if (!S.key) { $('connectErr').textContent = 'Enter an API key.'; return; }
+  if (!S.base && !ON_WEB) { $('connectErr').textContent = 'Enter the server URL. A page opened from a file has no site of its own to use.'; return; }
+  if (S.base && !/^https?:\/\//.test(S.base)) S.base = `https://${S.base}`;
+  if ($('inRemember').checked) {
+    localStorage.setItem('splitpro-matrix', JSON.stringify({ url: $('inUrl').value.trim(), key: S.key }));
+  } else {
+    localStorage.removeItem('splitpro-matrix');
+  }
+  S.users.clear();
+  loadAll();
+});
+$('inKey').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnConnect').click(); });
+$('btnDemo').addEventListener('click', () => { S.demo = true; S.users.clear(); loadAll(); });
+$('btnDisconnect').addEventListener('click', () => {
+  S.key = ''; S.demo = false; S.focus = null; S.expenses = new Map(); S.txAll = false; S.groups = []; S.users.clear();
+  $('app').classList.add('hidden'); $('summary').classList.add('hidden'); $('connectCard').classList.remove('hidden');
+  $('btnDisconnect').classList.add('hidden'); $('who').textContent = '';
+  $('txContent').classList.add('hidden'); $('btnLoadTx').textContent = 'Load all transactions'; $('txStatus').textContent = '';
+});
+
+// Served over http(s): an empty server URL means "the site this page is on".
+const ON_WEB = location.protocol === 'http:' || location.protocol === 'https:';
+(function init() {
+  const params = new URLSearchParams(location.search);
+  try {
+    const saved = JSON.parse(localStorage.getItem('splitpro-matrix') || 'null');
+    if (saved) { $('inUrl').value = saved.url || ''; $('inKey').value = saved.key || ''; $('inRemember').checked = true; }
+  } catch {}
+  if (params.get('url')) $('inUrl').value = params.get('url');
+  if (ON_WEB) {
+    $('inUrl').placeholder = `Leave empty to use ${location.origin}`;
+    $('urlHint').textContent = '(optional)';
+  }
+})();
+
+/* ------------------------------------------------------------------ *
+ * Demo data: fake expenses, balances computed the way SplitPro's
+ * BalanceView does it.
+ * ------------------------------------------------------------------ */
+const Demo = (() => {
+  const users = [
+    { id: 1, name: 'Alex Chen' }, { id: 2, name: 'Sam Rivera' }, { id: 3, name: 'Priya Patel' },
+    { id: 4, name: 'Jordan Lee' }, { id: 5, name: 'Morgan Kim' }, { id: 6, name: 'Taylor Brooks' },
+  ].map((u) => ({ ...u, email: `${u.name.split(' ')[0].toLowerCase()}@example.com`, currency: 'USD' }));
+  const groups = [
+    { id: 11, name: 'Ski trip 2026', members: [1, 2, 3, 4], simplifyDebts: false },
+    { id: 12, name: 'Apartment', members: [1, 2, 5], simplifyDebts: false },
+    { id: 13, name: 'Friday dinners', members: [1, 2, 3, 4, 5, 6], simplifyDebts: true },
+    { id: 14, name: 'Lisbon', members: [1, 3, 6], simplifyDebts: true, currency: 'EUR' },
+    { id: 15, name: 'Camping 2025', members: [1, 4, 6], simplifyDebts: false, archived: true },
+  ];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const names = { 15: ['Campsite', 'Firewood', 'Groceries'], 11: ['Cabin', 'Lift passes', 'Groceries', 'Gas', 'Ski rental', 'Dinner'], 12: ['Rent', 'Electricity', 'Internet', 'Cleaning supplies', 'Groceries'], 13: ['Thai place', 'Pizza', 'Ramen', 'Tacos', 'Sushi', 'Burgers'], 14: ['Hotel', 'Tram tickets', 'Pasteis', 'Dinner', 'Museum'] };
+  const expenses = [];
+  let eid = 1;
+  const start = new Date('2026-01-05T12:00:00Z').getTime();
+  groups.forEach((g) => {
+    const n = g.id === 13 ? 40 : g.id === 12 ? 36 : g.id === 15 ? 6 : 14;
+    for (let i = 0; i < n; i++) {
+      const payer = g.members[Math.floor(rnd() * g.members.length)];
+      const part = g.id === 13 ? g.members.filter(() => rnd() > 0.3) : g.members.slice();
+      if (!part.includes(payer)) part.push(payer);
+      const amount = Math.round((g.id === 12 && i % 3 === 0 ? 1200 + rnd() * 600 : 15 + rnd() * 180) * 100);
+      const share = Math.floor(amount / part.length);
+      const parts = part.map((u) => ({ userId: u, amount: u === payer ? amount - share : -share }));
+      const fix = amount - share * part.length; // rounding to payer
+      parts.find((p) => p.userId === payer).amount -= fix;
+      const date = new Date(start + rnd() * 330 * 864e5).toISOString();
+      expenses.push({ id: `e${eid++}`, groupId: g.id, name: names[g.id][Math.floor(rnd() * names[g.id].length)], amount, paidBy: payer, currency: g.currency || 'USD', splitType: 'EQUAL', category: 'general', expenseDate: date, expenseParticipants: parts });
+    }
+    // a couple of payments
+    for (let k = 0; k < 3; k++) {
+      const a = g.members[k % g.members.length], b = g.members[(k + 1) % g.members.length];
+      const amt = Math.round((40 + rnd() * 150) * 100);
+      expenses.push({ id: `e${eid++}`, groupId: g.id, name: 'Settle up', amount: amt, paidBy: a, currency: g.currency || 'USD', splitType: 'SETTLEMENT', category: 'general', expenseDate: new Date(start + rnd() * 330 * 864e5).toISOString(), expenseParticipants: [{ userId: a, amount: amt }, { userId: b, amount: -amt }] });
+    }
+  });
+  // A currency conversion in Lisbon: Priya converts 50 EUR owed by Alex into USD.
+  // SplitPro stores two linked expenses; the API lists one and attaches the other as conversionTo.
+  {
+    const date = '2026-06-10T12:00:00.000Z';
+    const toSide = { id: `e${eid++}`, groupId: 14, name: 'EUR → USD @ 1.1', amount: 5500, paidBy: 1, currency: 'USD', splitType: 'CURRENCY_CONVERSION', category: 'general', expenseDate: date, deletedAt: null, unlisted: true, expenseParticipants: [{ userId: 3, amount: -5500 }, { userId: 1, amount: 5500 }] };
+    expenses.push(toSide);
+    expenses.push({ id: `e${eid++}`, groupId: 14, name: 'EUR → USD @ 1.1', amount: 5000, paidBy: 3, currency: 'EUR', splitType: 'CURRENCY_CONVERSION', category: 'general', expenseDate: date, conversionTo: (({ expenseParticipants, unlisted, ...rest }) => rest)(toSide), expenseParticipants: [{ userId: 3, amount: 5000 }, { userId: 1, amount: -5000 }] });
+  }
+  // Same greedy min cash flow idea as SplitPro's simplifyDebts.
+  function simplify(rows) {
+    const out = [];
+    for (const cur of new Set(rows.map((r) => r.currency))) {
+      const net = new Map();
+      rows.filter((r) => r.currency === cur).forEach((r) => net.set(r.userId, (net.get(r.userId) || 0) + r.amount));
+      const cred = [...net].filter(([, v]) => v > 0).map(([id, v]) => ({ id, v })).sort((a, b) => b.v - a.v);
+      const debt = [...net].filter(([, v]) => v < 0).map(([id, v]) => ({ id, v: -v })).sort((a, b) => b.v - a.v);
+      let i = 0, j = 0;
+      while (i < debt.length && j < cred.length) {
+        const x = Math.min(debt[i].v, cred[j].v);
+        out.push({ userId: cred[j].id, friendId: debt[i].id, groupId: rows[0].groupId, currency: cur, amount: x });
+        out.push({ userId: debt[i].id, friendId: cred[j].id, groupId: rows[0].groupId, currency: cur, amount: -x });
+        debt[i].v -= x; cred[j].v -= x;
+        if (!debt[i].v) i++;
+        if (!cred[j].v) j++;
+      }
+    }
+    return out;
+  }
+  function balances(gid) {
+    const acc = new Map();
+    expenses.filter((e) => e.groupId === gid).forEach((e) => e.expenseParticipants.forEach((p) => {
+      if (p.userId === e.paidBy) return;
+      const [a, b] = p.userId < e.paidBy ? [p.userId, e.paidBy] : [e.paidBy, p.userId];
+      const k = `${a}|${b}|${e.currency}`;
+      acc.set(k, (acc.get(k) || 0) + p.amount * (p.userId < e.paidBy ? 1 : -1));
+    }));
+    const rows = [];
+    acc.forEach((v, k) => {
+      const [a, b, cur] = k.split('|');
+      rows.push({ userId: +a, friendId: +b, groupId: gid, currency: cur, amount: v });
+      rows.push({ userId: +b, friendId: +a, groupId: gid, currency: cur, amount: -v });
+    });
+    return rows;
+  }
+  const gu = (g) => g.members.map((id) => ({ userId: id, groupId: g.id, user: users.find((u) => u.id === id) }));
+  const wait = () => new Promise((r) => setTimeout(r, 60));
+  return {
+    async call(proc, input) {
+      await wait();
+      if (proc === 'user.me') return users[0];
+      const arch = (g) => (g.archived ? '2026-02-01T00:00:00.000Z' : null);
+      if (proc === 'group.getAllGroups') return groups.map((g) => ({ userId: 1, groupId: g.id, group: { id: g.id, name: g.name, simplifyDebts: g.simplifyDebts, archivedAt: arch(g), groupUsers: gu(g) } }));
+      if (proc === 'group.getGroupDetails') {
+        const g = groups.find((x) => x.id === input.groupId);
+        const b = balances(g.id);
+        return { id: g.id, name: g.name, simplifyDebts: g.simplifyDebts, archivedAt: arch(g), groupUsers: gu(g), groupBalances: g.simplifyDebts ? simplify(b) : b };
+      }
+      if (proc === 'expense.getGroupExpenses') {
+        const list = expenses.filter((e) => e.groupId === input.groupId && !e.unlisted).sort((a, b) => b.expenseDate.localeCompare(a.expenseDate));
+        const from = input.cursor ? list.findIndex((e) => e.id === input.cursor.id) + 1 : 0;
+        const page = list.slice(from, from + input.limit);
+        const last = page[page.length - 1];
+        return { items: page.map((e) => ({ ...e, paidByUser: users.find((u) => u.id === e.paidBy) })), nextCursor: from + input.limit < list.length ? { date: last.expenseDate, id: last.id } : undefined };
+      }
+      throw new Error(`Demo: unknown ${proc}`);
+    },
+  };
+})();
+</script>
+</body>
+</html>
